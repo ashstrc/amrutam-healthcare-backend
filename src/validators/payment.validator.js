@@ -6,6 +6,6 @@ export const createPaymentValidator = [
 
 export const updatePaymentStatusValidator = [
   body("status")
-    .isIn(["PENDING", "COMPLETED", "FAILED", "REFUNDED"])
+    .isIn(["COMPLETED", "FAILED", "REFUNDED"])
     .withMessage("Invalid payment status"),
 ];

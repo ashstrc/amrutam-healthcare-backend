@@ -17,6 +17,7 @@ class ConsultationController {
 
   getConsultation = asyncHandler(async (req, res) => {
     const consultation = await consultationService.getConsultation(
+      req.user.id,
       req.params.id,
     );
 
@@ -28,6 +29,7 @@ class ConsultationController {
 
   updateConsultation = asyncHandler(async (req, res) => {
     const consultation = await consultationService.updateConsultation(
+      req.user.id,
       req.params.id,
       req.body,
     );
@@ -41,6 +43,7 @@ class ConsultationController {
 
   endConsultation = asyncHandler(async (req, res) => {
     const consultation = await consultationService.endConsultation(
+      req.user.id,
       req.params.id,
     );
 

@@ -33,7 +33,7 @@ The PostgreSQL migration adds a partial unique index that allows multiple cancel
 
 ## Local demo setup
 
-Requires Node.js 22+, npm, Docker Compose, and OpenSSL. Use a fresh local checkout and a new database volume. Existing installations should back up their database and review migration/credential changes first. Never delete a data volume merely to resolve a startup error.
+Requires Node.js 22.18+ (22.x or 24+), npm, Docker Compose, and OpenSSL. Use a fresh local checkout and a new database volume. Existing installations should back up their database and review migration and credential changes first.
 
 ```bash
 git clone https://github.com/ashstrc/amrutam-healthcare-backend.git
@@ -49,13 +49,13 @@ docker compose logs backend
 
 The configuration above is for a fresh checkout only; do not overwrite an existing .env or expect a new POSTGRES_PASSWORD to change an already initialized database role. API documentation: http://localhost:4000/api-docs.
 
-For host-side development, run only the postgres Compose service, install dependencies, generate the client, apply migrations and run npm run dev. Stop any other service using port 4000 first.
+For host-side development, start only the postgres Compose service. Run `npm ci`, `npm exec -- prisma generate`, `npm exec -- prisma migrate deploy`, and `npm run dev`. Prisma reads `DATABASE_URL` from the environment or `.env` for migrations. Client generation runs without a database connection. Docker generates the client at build time and applies migrations before starting the API.
 
 ## Verification
 
 ```bash
-npm install
-npx prisma generate
+npm ci
+npm exec -- prisma generate
 npm test
 ```
 

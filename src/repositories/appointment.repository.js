@@ -34,10 +34,10 @@ class AppointmentRepository {
         id,
       },
       include: {
-        patient: true,
+        patient: { select: { id: true, fullName: true, email: true } },
         doctor: {
           include: {
-            user: true,
+            user: { select: { id: true, fullName: true, email: true, role: true, isActive: true } },
           },
         },
         slot: true,
@@ -72,7 +72,7 @@ class AppointmentRepository {
       include: {
         doctor: {
           include: {
-            user: true,
+            user: { select: { id: true, fullName: true, email: true, role: true, isActive: true } },
           },
         },
         slot: true,

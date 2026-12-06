@@ -17,6 +17,7 @@ class PrescriptionController {
 
   getPrescription = asyncHandler(async (req, res) => {
     const prescription = await prescriptionService.getPrescription(
+      req.user.id,
       req.params.id,
     );
 
@@ -28,6 +29,7 @@ class PrescriptionController {
 
   updatePrescription = asyncHandler(async (req, res) => {
     const prescription = await prescriptionService.updatePrescription(
+      req.user.id,
       req.params.id,
       req.body,
     );
@@ -41,6 +43,7 @@ class PrescriptionController {
 
   addMedicine = asyncHandler(async (req, res) => {
     const medicine = await prescriptionService.addMedicine(
+      req.user.id,
       req.params.id,
       req.body,
     );

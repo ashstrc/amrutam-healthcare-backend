@@ -1,101 +1,61 @@
 import paymentRepository from "../repositories/payment.repository.js";
-import appointmentRepository from "../repositories/appointment.repository.js";
-import {
-  emitPaymentCreated,
-  emitPaymentCompleted,
-  emitPaymentFailed,
-  emitPaymentRefunded,
-} from "../events/emitters/payment.emitter.js";
+import { withAppointmentLock } from "./clinical-transaction.js";
+import { emitPaymentCreated, emitPaymentCompleted, emitPaymentFailed, emitPaymentRefunded } from "../events/emitters/payment.emitter.js";
 
+const context = { include: { doctor: { select: { userId: true, consultationFee: true } } } };
+export function canReadPayment(user, appointment) {
+  return user.role === "ADMIN" ||
+    (user.role === "PATIENT" && appointment.patientId === user.id) ||
+    (user.role === "DOCTOR" && appointment.doctor.userId === user.id);
+}
+export function canManagePayment(user, appointment) {
+  return user.role === "ADMIN" || (user.role === "DOCTOR" && appointment.doctor.userId === user.id);
+}
+export function validPaymentTransition(from, to, appointmentStatus) {
+  if (from === "PENDING" && to === "FAILED") return true;
+  if (from === "PENDING" && to === "COMPLETED") return appointmentStatus !== "CANCELLED";
+  return from === "COMPLETED" && to === "REFUNDED";
+}
 class PaymentService {
-  async createPayment(userId, data) {
-    // Check appointment
-    const appointment = await appointmentRepository.findAppointmentById(
-      data.appointmentId,
-    );
-
-    if (!appointment) {
-      throw new Error("Appointment not found");
-    }
-
-    // Only the patient can create payment
-    if (appointment.patientId !== userId) {
-      throw new Error("You are not allowed to pay for this appointment");
-    }
-
-    // Prevent duplicate payment
-    const existing = await paymentRepository.findByAppointmentId(
-      data.appointmentId,
-    );
-
-    if (existing) {
-      throw new Error("Payment already exists for this appointment");
-    }
-
-    // Amount comes from doctor's consultation fee
-    const payment = await paymentRepository.createPayment({
-      appointmentId: data.appointmentId,
-      amount: appointment.doctor.consultationFee,
+  async createPayment(user, data) {
+    if (user.role !== "PATIENT") throw new Error("Patient access required");
+    const payment = await withAppointmentLock(data.appointmentId, async tx => {
+      const appointment = await tx.appointment.findUniqueOrThrow({ where: { id: data.appointmentId }, ...context });
+      if (appointment.patientId !== user.id) throw new Error("Payment record not found or access denied");
+      if (!["PENDING", "CONFIRMED", "COMPLETED"].includes(appointment.status)) throw new Error("Appointment cannot be paid");
+      if (await tx.payment.findUnique({ where: { appointmentId: appointment.id } })) throw new Error("Payment already exists");
+      const amount = appointment.doctor.consultationFee;
+      if (!amount || amount.lte(0)) throw new Error("Invalid consultation fee");
+      return tx.payment.create({ data: { appointmentId: appointment.id, amount } });
     });
-
-    emitPaymentCreated({
-      userId,
-      paymentId: payment.id,
-    });
-
+    emitPaymentCreated({ userId: user.id, paymentId: payment.id });
     return payment;
   }
 
-  async getPayment(id) {
+  async getPayment(user, id) {
     const payment = await paymentRepository.findPaymentById(id);
-
-    if (!payment) {
-      throw new Error("Payment not found");
-    }
-
-    return payment;
+    if (!payment || !canReadPayment(user, payment.appointment)) throw new Error("Payment record not found or access denied");
+    // Return the ledger record only, without nested clinical or user data.
+    const { appointment, ...ledger } = payment;
+    return ledger;
   }
 
-  async updatePaymentStatus(id, status) {
+  async updatePaymentStatus(user, id, status) {
     const payment = await paymentRepository.findPaymentById(id);
-
-    if (!payment) {
-      throw new Error("Payment not found");
-    }
-
-    const updatedPayment = await paymentRepository.updatePayment(id, {
-      status,
+    if (!payment || !canManagePayment(user, payment.appointment)) throw new Error("Payment record not found or access denied");
+    const updated = await withAppointmentLock(payment.appointmentId, async tx => {
+      const current = await tx.payment.findUniqueOrThrow({ where: { id }, include: { appointment: context } });
+      if (!canManagePayment(user, current.appointment)) throw new Error("Payment record not found or access denied");
+      if (!validPaymentTransition(current.status, status, current.appointment.status)) throw new Error("Invalid payment status transition");
+      return tx.payment.update({ where: { id }, data: { status } });
     });
-
-    switch (status) {
-      case "COMPLETED":
-        emitPaymentCompleted({
-          userId: payment.appointment.patientId,
-          paymentId: updatedPayment.id,
-        });
-        break;
-
-      case "FAILED":
-        emitPaymentFailed({
-          userId: payment.appointment.patientId,
-          paymentId: updatedPayment.id,
-        });
-        break;
-
-      case "REFUNDED":
-        emitPaymentRefunded({
-          userId: payment.appointment.patientId,
-          paymentId: updatedPayment.id,
-        });
-        break;
-    }
-
-    return updatedPayment;
+    const emit = { COMPLETED: emitPaymentCompleted, FAILED: emitPaymentFailed, REFUNDED: emitPaymentRefunded }[status];
+    emit?.({ userId: user.id, paymentId: updated.id });
+    return updated;
   }
 
   async getMyPayments(userId) {
-    return await paymentRepository.getPatientPayments(userId);
+    return paymentRepository.getPatientPayments(userId);
   }
 }
-
 export default new PaymentService();

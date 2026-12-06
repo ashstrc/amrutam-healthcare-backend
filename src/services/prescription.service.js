@@ -1,101 +1,52 @@
 import prescriptionRepository from "../repositories/prescription.repository.js";
 import consultationRepository from "../repositories/consultation.repository.js";
-import doctorRepository from "../repositories/doctor.repository.js";
-import {
-  emitPrescriptionCreated,
-  emitMedicineAdded,
-} from "../events/emitters/prescription.emitter.js";
+import { canReadClinical, assertClinicalDoctor, assertOpenConsultation, withAppointmentLock, consultationContext } from "./clinical-transaction.js";
+import { emitPrescriptionCreated, emitMedicineAdded } from "../events/emitters/prescription.emitter.js";
 
 class PrescriptionService {
   async createPrescription(userId, data) {
-    // Find doctor
-    const doctor = await doctorRepository.findDoctorByUserId(userId);
-
-    if (!doctor) {
-      throw new Error("Doctor profile not found");
-    }
-
-    // Find consultation
-    const consultation = await consultationRepository.findConsultationById(
-      data.consultationId,
-    );
-
-    if (!consultation) {
-      throw new Error("Consultation not found");
-    }
-
-    // Verify doctor ownership
-    if (consultation.appointment.doctorId !== doctor.id) {
-      throw new Error("You are not authorized to create this prescription");
-    }
-
-    // Prevent duplicate prescription
-    const existing = await prescriptionRepository.findByConsultationId(
-      data.consultationId,
-    );
-
-    if (existing) {
-      throw new Error("Prescription already exists for this consultation");
-    }
-
-    const prescription = await prescriptionRepository.createPrescription({
-      consultationId: data.consultationId,
-      instructions: data.instructions,
+    const record = await consultationRepository.findConsultationById(data.consultationId);
+    if (!record) throw new Error("Clinical record not found or access denied");
+    assertClinicalDoctor(userId, record.appointment);
+    const prescription = await withAppointmentLock(record.appointmentId, async tx => {
+      const current = await tx.consultation.findUniqueOrThrow({ where: { id: record.id }, ...consultationContext });
+      assertClinicalDoctor(userId, current.appointment);
+      assertOpenConsultation(current);
+      if (await tx.prescription.findUnique({ where: { consultationId: current.id } })) throw new Error("Prescription already exists");
+      return tx.prescription.create({ data: { consultationId: current.id, instructions: data.instructions }, include: { medicines: true } });
     });
-
-    emitPrescriptionCreated({
-      userId,
-      prescriptionId: prescription.id,
-    });
-
+    emitPrescriptionCreated({ userId, prescriptionId: prescription.id });
     return prescription;
   }
 
-  async getPrescription(id) {
-    const prescription = await prescriptionRepository.findPrescriptionById(id);
-
-    if (!prescription) {
-      throw new Error("Prescription not found");
-    }
-
-    return prescription;
+  async getPrescription(userId, id) {
+    const record = await prescriptionRepository.findPrescriptionById(id);
+    if (!record || !canReadClinical(userId, record.consultation.appointment)) throw new Error("Clinical record not found or access denied");
+    return record;
   }
 
-  async updatePrescription(id, data) {
-    const prescription = await prescriptionRepository.findPrescriptionById(id);
-
-    if (!prescription) {
-      throw new Error("Prescription not found");
-    }
-
-    return await prescriptionRepository.updatePrescription(id, {
-      instructions: data.instructions,
+  async mutate(userId, id, operation) {
+    const record = await prescriptionRepository.findPrescriptionById(id);
+    if (!record) throw new Error("Clinical record not found or access denied");
+    assertClinicalDoctor(userId, record.consultation.appointment);
+    return withAppointmentLock(record.consultation.appointmentId, async tx => {
+      const current = await tx.prescription.findUniqueOrThrow({ where: { id }, include: { consultation: consultationContext } });
+      assertClinicalDoctor(userId, current.consultation.appointment);
+      assertOpenConsultation(current.consultation);
+      return operation(tx, current);
     });
   }
 
-  async addMedicine(prescriptionId, medicineData) {
-    const prescription =
-      await prescriptionRepository.findPrescriptionById(prescriptionId);
+  async updatePrescription(userId, id, data) {
+    return this.mutate(userId, id, tx => tx.prescription.update({ where: { id }, data: { instructions: data.instructions } }));
+  }
 
-    if (!prescription) {
-      throw new Error("Prescription not found");
-    }
-
-    const medicine = await prescriptionRepository.addMedicine({
-      prescriptionId,
-      medicineName: medicineData.medicineName,
-      dosage: medicineData.dosage,
-      frequency: medicineData.frequency,
-      duration: medicineData.duration,
-    });
-
-    emitMedicineAdded({
-      userId: prescription.consultation.appointment.doctor.userId,
-      medicineId: medicine.id,
-    });
-
+  async addMedicine(userId, prescriptionId, data) {
+    const medicine = await this.mutate(userId, prescriptionId, tx => tx.medicine.create({ data: {
+      prescriptionId, medicineName: data.medicineName, dosage: data.dosage, frequency: data.frequency, duration: data.duration,
+    } }));
+    emitMedicineAdded({ userId, medicineId: medicine.id });
     return medicine;
   }
 }
-
 export default new PrescriptionService();

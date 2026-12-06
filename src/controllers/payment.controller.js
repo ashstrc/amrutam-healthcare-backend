@@ -3,7 +3,7 @@ import asyncHandler from "../utils/asyncHandler.js";
 
 class PaymentController {
   createPayment = asyncHandler(async (req, res) => {
-    const payment = await paymentService.createPayment(req.user.id, req.body);
+    const payment = await paymentService.createPayment(req.user, req.body);
 
     res.status(201).json({
       success: true,
@@ -13,7 +13,7 @@ class PaymentController {
   });
 
   getPayment = asyncHandler(async (req, res) => {
-    const payment = await paymentService.getPayment(req.params.id);
+    const payment = await paymentService.getPayment(req.user, req.params.id);
 
     res.status(200).json({
       success: true,
@@ -23,6 +23,7 @@ class PaymentController {
 
   updatePaymentStatus = asyncHandler(async (req, res) => {
     const payment = await paymentService.updatePaymentStatus(
+      req.user,
       req.params.id,
       req.body.status,
     );

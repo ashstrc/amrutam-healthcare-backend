@@ -18,10 +18,10 @@ class ConsultationRepository {
       include: {
         appointment: {
           include: {
-            patient: true,
+            patient: { select: { id: true, fullName: true, email: true } },
             doctor: {
               include: {
-                user: true,
+                user: { select: { id: true, fullName: true, email: true, role: true, isActive: true } },
               },
             },
           },

@@ -3,7 +3,7 @@ const authDocs = {
     post: {
       tags: ["Authentication"],
       summary: "Register a new user",
-      description: "Creates a new user account and returns a JWT token.",
+      description: "Creates a patient or doctor account and returns a JWT token. Administrator provisioning is separate.",
       security: [],
       requestBody: {
         required: true,

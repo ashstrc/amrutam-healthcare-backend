@@ -1,352 +1,82 @@
-# 🩺 Amrutam Healthcare Backend API
+# Amrutam Healthcare — Backend API
 
-<p align="center">
+A healthcare appointment management **engineering demonstration** using Node.js, Express, Prisma and PostgreSQL. The React frontend is maintained separately. This is not a certified clinical system or production payment service. Use synthetic data only.
 
-![Node.js](https://img.shields.io/badge/Node.js-22-green?logo=node.js)
-![Express](https://img.shields.io/badge/Express.js-5-black?logo=express)
-![PostgreSQL](https://img.shields.io/badge/PostgreSQL-17-blue?logo=postgresql)
-![Prisma](https://img.shields.io/badge/Prisma-ORM-2D3748?logo=prisma)
-![Docker](https://img.shields.io/badge/Docker-Enabled-2496ED?logo=docker)
-![Swagger](https://img.shields.io/badge/Swagger-OpenAPI-85EA2D?logo=swagger)
-![JWT](https://img.shields.io/badge/Auth-JWT-orange)
-![License](https://img.shields.io/badge/License-MIT-blue)
+**Status:** stabilization implementation complete for the current milestone; runtime acceptance pending.
 
-</p>
+## Capabilities
 
----
+- Patient and doctor registration, bcrypt password hashing, JWT authentication and role authorization.
+- Doctor profiles, availability slots and appointment booking.
+- Transactional slot claims and cancellation with preserved historical appointments.
+- Owner-scoped clinical consultations and prescriptions; closed records are read-only.
+- Simulated billing ledger with controlled status transitions; no real money moves.
+- Audit events, administrator analytics and Swagger documentation.
 
-# 📌 Overview
-
-**Amrutam Healthcare Backend API** is a production-ready RESTful backend for a Healthcare Appointment Management System built using **Node.js**, **Express.js**, **Prisma ORM**, **PostgreSQL**, and **Docker**.
-
-The project follows a clean layered architecture consisting of **Controllers**, **Services**, **Repositories**, and **Prisma ORM**, making the codebase modular, scalable, and easy to maintain.
-
----
-
-# ✨ Features
-
-| Module | Status |
-|---------|--------|
-| JWT Authentication | ✅ |
-| Role Based Authorization | ✅ |
-| Doctor Profile Management | ✅ |
-| Doctor Availability Slots | ✅ |
-| Appointment Booking | ✅ |
-| Consultation Management | ✅ |
-| Prescription Management | ✅ |
-| Medicine Management | ✅ |
-| Payment Management | ✅ |
-| Audit Logs | ✅ |
-| Admin Dashboard Analytics | ✅ |
-| Swagger API Documentation | ✅ |
-| Docker Support | ✅ |
-| PostgreSQL Database | ✅ |
-| Prisma ORM | ✅ |
-
----
-
-# 🛠 Tech Stack
-
-| Category | Technology |
-|-----------|------------|
-| Runtime | Node.js |
-| Framework | Express.js |
-| Database | PostgreSQL |
-| ORM | Prisma ORM |
-| Authentication | JWT |
-| Password Hashing | Bcrypt |
-| Validation | Express Validator |
-| Documentation | Swagger (OpenAPI) |
-| Containerization | Docker & Docker Compose |
-| API Testing | Postman |
-| Language | JavaScript (ES Modules) |
-
----
-
-# 🏗 System Architecture
+## Architecture
 
 ```mermaid
-flowchart TD
-
-Client --> Express
-
-Express --> Controllers
-
-Controllers --> Services
-
-Services --> Repositories
-
-Repositories --> Prisma
-
-Prisma --> PostgreSQL
+flowchart LR
+  Client[React client] --> API[Express routes and middleware]
+  API --> C[Controllers]
+  C --> S[Services]
+  S --> R[Repositories]
+  S --> T[Transactional operations]
+  R --> P[Prisma]
+  T --> P
+  P --> DB[(PostgreSQL)]
+  S --> E[Audit events]
+  E --> DB
 ```
 
----
+The PostgreSQL migration adds a partial unique index that allows multiple cancelled bookings per slot but only one non-cancelled booking. Clinical and payment mutations coordinate using a parent appointment row lock. The Prisma schema does not describe the partial unique index directly; preserve its SQL migration.
 
-# 📂 Project Structure
+## Local demo setup
 
-```text
-amrutam-backend
-│
-├── prisma/
-│   ├── migrations/
-│   └── schema.prisma
-│
-├── src/
-│   ├── config/
-│   ├── controllers/
-│   ├── docs/
-│   ├── middleware/
-│   ├── repositories/
-│   ├── routes/
-│   ├── services/
-│   ├── validators/
-│   └── utils/
-│
-├── tests/
-│
-├── Dockerfile
-├── docker-compose.yml
-├── .dockerignore
-├── .env.example
-├── server.js
-├── package.json
-└── README.md
-```
-
----
-
-# 🚀 Getting Started
-
-## 1️⃣ Clone Repository
+Requires Node.js 22+, npm, Docker Compose, and OpenSSL. Use a fresh local checkout and a new database volume. Existing installations should back up their database and review migration/credential changes first. Never delete a data volume merely to resolve a startup error.
 
 ```bash
-git clone https://github.com/your-username/amrutam-backend.git
-
-cd amrutam-backend
+git clone https://github.com/ashstrc/amrutam-healthcare-backend.git
+cd amrutam-healthcare-backend
+umask 077
+DB_PASSWORD=$(openssl rand -hex 24)
+JWT_KEY=$(openssl rand -hex 32)
+printf 'PORT=4000\nPOSTGRES_PASSWORD=%s\nJWT_SECRET=%s\nDATABASE_URL=postgresql://postgres:%s@localhost:5432/amrutam_db?schema=public\n' "$DB_PASSWORD" "$JWT_KEY" "$DB_PASSWORD" > .env
+unset DB_PASSWORD JWT_KEY
+docker compose up -d --build
+docker compose logs backend
 ```
 
----
+The configuration above is for a fresh checkout only; do not overwrite an existing .env or expect a new POSTGRES_PASSWORD to change an already initialized database role. API documentation: http://localhost:4000/api-docs.
 
-## 2️⃣ Install Dependencies
+For host-side development, run only the postgres Compose service, install dependencies, generate the client, apply migrations and run npm run dev. Stop any other service using port 4000 first.
+
+## Verification
 
 ```bash
 npm install
-```
-
----
-
-## 3️⃣ Generate Prisma Client
-
-```bash
 npx prisma generate
+npm test
 ```
 
----
+There are 11 backend policy test cases and one opt-in PostgreSQL integration case. These counts describe authored tests, not passing results. The frontend has four workflow tests and a combined test/lint/build command.
 
-## 4️⃣ Run Database Migrations
+See [release acceptance](docs/RELEASE-ACCEPTANCE.md) for the isolated database command and manual demonstration.
 
-```bash
-npx prisma migrate deploy
-```
+## Roles and boundaries
 
----
+| Role | Access |
+|---|---|
+| Patient | Own appointments, clinical records and ledger |
+| Doctor | Own profile, slots and assigned patient workflows |
+| Administrator | Operational analytics, audit and authorized billing operations; no general clinical record access |
 
-## 5️⃣ Start Development Server
+Public registration does not create administrators. Use a separately provisioned demo administrator. No default administrator password is distributed.
 
-```bash
-npm run dev
-```
+## Limitations
 
----
+No real payment gateway, clinical validation, healthcare compliance audit, verified doctor identity, production deployment assurance or post-closure amendment workflow. Failed-payment retry and booking-time fee snapshots are future improvements. Audit events are not a durable transactional outbox. Do not expose the demo to real patient traffic.
 
-# 🐳 Docker
+## Author
 
-Build and start all services
-
-```bash
-docker compose up --build
-```
-
-Run in background
-
-```bash
-docker compose up -d
-```
-
-Stop containers
-
-```bash
-docker compose down
-```
-
----
-
-# ⚙ Environment Variables
-
-Create a `.env` file.
-
-```env
-PORT=4000
-
-DATABASE_URL=postgresql://postgres:password@localhost:5432/amrutam_db?schema=public
-
-JWT_SECRET=your_jwt_secret
-```
-
-For Docker, use:
-
-```env
-DATABASE_URL=postgresql://postgres:password@postgres:5432/amrutam_db?schema=public
-```
-
----
-
-# 📘 API Documentation
-
-Swagger UI
-
-```
-http://localhost:4000/api-docs
-```
-
----
-
-# 📚 API Modules
-
-## Authentication
-
-- Register
-- Login
-- Change Password
-- Get Profile
-
-## Doctor
-
-- Create Profile
-- Update Profile
-- Get Profile
-- Search Doctors
-- Get Doctor Details
-
-## Availability
-
-- Create Slot
-- Update Slot
-- Delete Slot
-- View Available Slots
-
-## Appointment
-
-- Book Appointment
-- Cancel Appointment
-- Doctor Appointments
-- Update Appointment Status
-
-## Consultation
-
-- Create Consultation
-- Update Consultation
-- End Consultation
-
-## Prescription
-
-- Create Prescription
-- Update Prescription
-- Add Medicines
-
-## Payment
-
-- Create Payment
-- Update Payment Status
-- Patient Payment History
-
-## Audit
-
-- Get All Logs
-- Get User Logs
-
-## Admin
-
-- Dashboard Analytics
-
----
-
-# 🔐 User Roles
-
-| Role | Permissions |
-|------|-------------|
-| ADMIN | Full System Access |
-| DOCTOR | Manage Patients, Consultations & Prescriptions |
-| PATIENT | Book Appointments & Payments |
-
----
-
-# 🗄 Database
-
-The application uses **PostgreSQL** together with **Prisma ORM**.
-
-Current entities include:
-
-- User
-- DoctorProfile
-- AvailabilitySlot
-- Appointment
-- Consultation
-- Prescription
-- Medicine
-- Payment
-- AuditLog
-
----
-
-# 🧪 Testing
-
-Currently supported
-
-- Postman Collection ✅
-
-Planned
-
-- Jest
-- Supertest
-- Integration Testing
-- API Coverage
-
----
-
-# 🚀 Future Improvements
-
-- Email Notifications
-- SMS Notifications
-- Video Consultation
-- Payment Gateway Integration
-- Medical Record Uploads
-- Patient Reports
-- Chat Between Doctor & Patient
-- Appointment Reminder System
-- CI/CD Pipeline
-- GitHub Actions
-- Automated Testing (Jest + Supertest)
-
----
-
-# 👨‍💻 Author
-
-**Ashmit Kumar**
-
-Backend Developer
-
-**Tech Stack**
-
-- Node.js
-- Express.js
-- PostgreSQL
-- Prisma ORM
-- Docker
-
----
-
-# 📄 License
-
-This project is licensed under the **MIT License**.
+Ashmit Kumar — backend and full-stack engineering.

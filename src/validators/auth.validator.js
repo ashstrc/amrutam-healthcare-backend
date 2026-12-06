@@ -14,7 +14,7 @@ export const registerValidator = [
     .isLength({ min: 8 })
     .withMessage("Password must be at least 8 characters"),
 
-  body("role").isIn(["PATIENT", "DOCTOR", "ADMIN"]).withMessage("Invalid role"),
+  body("role").isIn(["PATIENT", "DOCTOR"]).withMessage("Invalid role"),
 ];
 
 export const loginValidator = [

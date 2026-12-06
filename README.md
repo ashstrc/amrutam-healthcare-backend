@@ -2,7 +2,7 @@
 
 A healthcare appointment management **engineering demonstration** using Node.js, Express, Prisma and PostgreSQL. The React frontend is maintained separately. This is not a certified clinical system or production payment service. Use synthetic data only.
 
-**Status:** stabilization implementation complete for the current milestone; runtime acceptance pending.
+See the [release acceptance guide](docs/RELEASE-ACCEPTANCE.md) for backend verification and a synthetic demo.
 
 ## Capabilities
 
@@ -41,7 +41,7 @@ cd amrutam-healthcare-backend
 umask 077
 DB_PASSWORD=$(openssl rand -hex 24)
 JWT_KEY=$(openssl rand -hex 32)
-printf 'PORT=4000\nPOSTGRES_PASSWORD=%s\nJWT_SECRET=%s\nDATABASE_URL=postgresql://postgres:%s@localhost:5432/amrutam_db?schema=public\n' "$DB_PASSWORD" "$JWT_KEY" "$DB_PASSWORD" > .env
+(set -C; printf 'PORT=4000\nPOSTGRES_PASSWORD=%s\nJWT_SECRET=%s\nDATABASE_URL=postgresql://postgres:%s@localhost:5432/amrutam_db?schema=public\n' "$DB_PASSWORD" "$JWT_KEY" "$DB_PASSWORD" > .env)
 unset DB_PASSWORD JWT_KEY
 docker compose up -d --build
 docker compose logs backend
@@ -59,7 +59,7 @@ npm exec -- prisma generate
 npm test
 ```
 
-There are 11 backend policy test cases and one opt-in PostgreSQL integration case. These counts describe authored tests, not passing results. The frontend has four workflow tests and a combined test/lint/build command.
+The default run covers 11 backend policy cases. Three opt-in PostgreSQL cases cover booking concurrency and history, clinical authorization and immutability, and simulated payment transitions.
 
 See [release acceptance](docs/RELEASE-ACCEPTANCE.md) for the isolated database command and manual demonstration.
 

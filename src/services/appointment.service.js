@@ -1,4 +1,5 @@
 import prisma from "../config/prisma.js";
+import { withAppointmentLock } from "./clinical-transaction.js";
 
 import appointmentRepository from "../repositories/appointment.repository.js";
 import doctorRepository from "../repositories/doctor.repository.js";
@@ -76,7 +77,7 @@ class AppointmentService {
   }
 
   async cancelBooking(appointment) {
-    await prisma.$transaction(async (tx) => {
+    return withAppointmentLock(appointment.id, async (tx) => {
       const changed = await tx.appointment.updateMany({
         where: {
           id: appointment.id,
@@ -91,6 +92,7 @@ class AppointmentService {
         data: { status: "AVAILABLE" },
       });
       if (released.count !== 1) throw new Error("Slot state conflict; cancellation rolled back");
+      return tx.appointment.findUniqueOrThrow({ where: { id: appointment.id } });
     });
   }
 
@@ -102,13 +104,17 @@ class AppointmentService {
       throw new Error("Appointment not found or not owned by you");
     }
     if (status === "CANCELLED") {
-      await this.cancelBooking(appointment);
+      const cancelled = await this.cancelBooking(appointment);
       emitAppointmentCancelled({ userId, appointmentId });
-      return { ...appointment, status: "CANCELLED" };
+      return cancelled;
     }
     const previous = { CONFIRMED: "PENDING", COMPLETED: "CONFIRMED" }[status];
     if (!previous) throw new Error("Invalid appointment status transition");
-    const updatedAppointment = await prisma.$transaction(async (tx) => {
+    const updatedAppointment = await withAppointmentLock(appointmentId, async (tx) => {
+      if (status === "COMPLETED") {
+        const consultation = await tx.consultation.findUnique({ where: { appointmentId } });
+        if (consultation && !consultation.endedAt) throw new Error("End consultation before completing appointment");
+      }
       const changed = await tx.appointment.updateMany({
         where: { id: appointmentId, doctorId: doctor.id, status: previous },
         data: { status },

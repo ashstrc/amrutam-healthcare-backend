@@ -9,6 +9,9 @@ import {
 class AuthService {
   async register(userData) {
     const { fullName, email, password, role } = userData;
+    if (!["PATIENT", "DOCTOR"].includes(role)) {
+      throw new Error("Public registration is restricted to patients and doctors");
+    }
 
     // Check if user already exists
     const existingUser = await authRepository.findUserByEmail(email);

@@ -78,6 +78,10 @@ class AppointmentService {
 
   async cancelBooking(appointment) {
     return withAppointmentLock(appointment.id, async (tx) => {
+      const payment = await tx.payment.findUnique({ where: { appointmentId: appointment.id } });
+      if (payment && ["PENDING", "COMPLETED"].includes(payment.status)) {
+        throw new Error("Resolve pending payment or record refund before cancellation");
+      }
       const changed = await tx.appointment.updateMany({
         where: {
           id: appointment.id,

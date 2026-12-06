@@ -65,7 +65,7 @@ const paymentDocs = {
     get: {
       tags: ["Payment"],
       summary: "Get Payment",
-      description: "Returns payment details by payment ID.",
+      description: "Returns a simulated payment ledger record to the associated patient, treating doctor or administrator.",
       security: [
         {
           bearerAuth: [],
@@ -96,7 +96,7 @@ const paymentDocs = {
     patch: {
       tags: ["Payment"],
       summary: "Update Payment Status",
-      description: "Allows a doctor or admin to update the payment status.",
+      description: "Allows the treating doctor or administrator to update simulated ledger status. PENDING may become COMPLETED or FAILED; COMPLETED may become REFUNDED. No funds are transferred.",
       security: [
         {
           bearerAuth: [],

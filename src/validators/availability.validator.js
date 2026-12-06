@@ -15,5 +15,5 @@ export const updateSlotValidator = [
 
   body("endTime").optional().isISO8601(),
 
-  body("status").optional().isIn(["AVAILABLE", "BOOKED", "BLOCKED"]),
+  body("status").optional().isIn(["AVAILABLE", "BLOCKED"]),
 ];

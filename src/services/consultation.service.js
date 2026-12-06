@@ -1,107 +1,47 @@
 import consultationRepository from "../repositories/consultation.repository.js";
-import appointmentRepository from "../repositories/appointment.repository.js";
-import doctorRepository from "../repositories/doctor.repository.js";
-import {
-  emitConsultationCreated,
-  emitConsultationEnded,
-} from "../events/emitters/consultation.emitter.js";
+import { canReadClinical, assertClinicalDoctor, assertOpenConsultation, withAppointmentLock, appointmentContext, consultationContext } from "./clinical-transaction.js";
+import { emitConsultationCreated, emitConsultationEnded } from "../events/emitters/consultation.emitter.js";
 
 class ConsultationService {
-  async createConsultation(userId, consultationData) {
-    // Find doctor profile
-    const doctor = await doctorRepository.findDoctorByUserId(userId);
-
-    if (!doctor) {
-      throw new Error("Doctor profile not found");
-    }
-
-    // Find appointment
-    const appointment = await appointmentRepository.findAppointmentById(
-      consultationData.appointmentId,
-    );
-
-    if (!appointment) {
-      throw new Error("Appointment not found");
-    }
-
-    // Appointment must belong to doctor
-    if (appointment.doctorId !== doctor.id) {
-      throw new Error("You are not authorized to start this consultation");
-    }
-
-    // Appointment must be confirmed
-    if (appointment.status !== "CONFIRMED") {
-      throw new Error("Consultation can only start for confirmed appointments");
-    }
-
-    // Prevent duplicate consultation
-    const existing = await consultationRepository.findByAppointmentId(
-      consultationData.appointmentId,
-    );
-
-    if (existing) {
-      throw new Error("Consultation already exists for this appointment");
-    }
-
-    const consultation = await consultationRepository.createConsultation({
-      appointmentId: consultationData.appointmentId,
-      diagnosis: consultationData.diagnosis,
-      notes: consultationData.notes,
-      startedAt: new Date(),
+  async createConsultation(userId, data) {
+    const consultation = await withAppointmentLock(data.appointmentId, async tx => {
+      const appointment = await tx.appointment.findUniqueOrThrow({ where: { id: data.appointmentId }, ...appointmentContext });
+      assertClinicalDoctor(userId, appointment);
+      if (appointment.status !== "CONFIRMED") throw new Error("Consultation requires a confirmed appointment");
+      const existing = await tx.consultation.findUnique({ where: { appointmentId: appointment.id } });
+      if (existing) throw new Error("Consultation already exists");
+      return tx.consultation.create({ data: { appointmentId: appointment.id, diagnosis: data.diagnosis, notes: data.notes, startedAt: new Date() } });
     });
-
-    emitConsultationCreated({
-      userId,
-      consultationId: consultation.id,
-    });
-
+    emitConsultationCreated({ userId, consultationId: consultation.id });
     return consultation;
   }
 
-  async getConsultation(id) {
-    const consultation = await consultationRepository.findConsultationById(id);
-
-    if (!consultation) {
-      throw new Error("Consultation not found");
-    }
-
-    return consultation;
+  async getConsultation(userId, id) {
+    const record = await consultationRepository.findConsultationById(id);
+    if (!record || !canReadClinical(userId, record.appointment)) throw new Error("Clinical record not found or access denied");
+    return record;
   }
 
-  async updateConsultation(id, data) {
-    const consultation = await consultationRepository.findConsultationById(id);
-
-    if (!consultation) {
-      throw new Error("Consultation not found");
-    }
-
-    return await consultationRepository.updateConsultation(id, {
-      diagnosis: data.diagnosis,
-      notes: data.notes,
+  async mutate(userId, id, operation) {
+    const record = await consultationRepository.findConsultationById(id);
+    if (!record) throw new Error("Clinical record not found or access denied");
+    assertClinicalDoctor(userId, record.appointment);
+    return withAppointmentLock(record.appointmentId, async tx => {
+      const current = await tx.consultation.findUniqueOrThrow({ where: { id }, ...consultationContext });
+      assertClinicalDoctor(userId, current.appointment);
+      assertOpenConsultation(current);
+      return operation(tx, current);
     });
   }
 
-  async endConsultation(id) {
-    const consultation = await consultationRepository.findConsultationById(id);
+  async updateConsultation(userId, id, data) {
+    return this.mutate(userId, id, tx => tx.consultation.update({ where: { id }, data: { diagnosis: data.diagnosis, notes: data.notes } }));
+  }
 
-    if (!consultation) {
-      throw new Error("Consultation not found");
-    }
-
-    const updatedConsultation = await consultationRepository.updateConsultation(
-      id,
-      {
-        endedAt: new Date(),
-      },
-    );
-
-    emitConsultationEnded({
-      userId: consultation.appointment.doctor.userId,
-      consultationId: consultation.id,
-    });
-
-    return updatedConsultation;
+  async endConsultation(userId, id) {
+    const record = await this.mutate(userId, id, tx => tx.consultation.update({ where: { id }, data: { endedAt: new Date() } }));
+    emitConsultationEnded({ userId, consultationId: id });
+    return record;
   }
 }
-
 export default new ConsultationService();

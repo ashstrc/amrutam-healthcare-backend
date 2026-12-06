@@ -290,7 +290,7 @@ export const schemas = {
       },
       role: {
         type: "string",
-        enum: ["PATIENT", "DOCTOR", "ADMIN"],
+        enum: ["PATIENT", "DOCTOR"],
         example: "PATIENT",
       },
     },
@@ -313,9 +313,9 @@ export const schemas = {
 
   ChangePasswordRequest: {
     type: "object",
-    required: ["oldPassword", "newPassword"],
+    required: ["currentPassword", "newPassword"],
     properties: {
-      oldPassword: {
+      currentPassword: {
         type: "string",
         example: "Password@123",
       },
@@ -367,7 +367,7 @@ export const schemas = {
       },
       status: {
         type: "string",
-        enum: ["AVAILABLE", "BOOKED", "BLOCKED"],
+        enum: ["AVAILABLE", "BLOCKED"],
         example: "AVAILABLE",
       },
     },
@@ -397,7 +397,7 @@ export const schemas = {
     properties: {
       status: {
         type: "string",
-        enum: ["CONFIRMED", "COMPLETED"],
+        enum: ["CONFIRMED", "COMPLETED", "CANCELLED"],
         example: "CONFIRMED",
       },
     },

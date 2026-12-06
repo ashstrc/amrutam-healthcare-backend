@@ -13,6 +13,6 @@ export const bookAppointmentValidator = [
 
 export const updateAppointmentStatusValidator = [
   body("status")
-    .isIn(["PENDING", "CONFIRMED", "COMPLETED", "CANCELLED"])
+    .isIn(["CONFIRMED", "COMPLETED", "CANCELLED"])
     .withMessage("Invalid appointment status"),
 ];

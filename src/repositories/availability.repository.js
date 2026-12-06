@@ -48,6 +48,7 @@ class AvailabilityRepository {
       where: {
         doctorId,
         status: "AVAILABLE",
+        startTime: { gt: new Date() },
       },
       orderBy: {
         date: "asc",
